@@ -38,6 +38,35 @@ const (
 
 const DefaultSep = ","
 
+// policyKey returns the PolicyMap key of a rule: the fields joined by DefaultSep,
+// with backslashes and separators inside a field escaped by a backslash.
+func policyKey(rule []string) string {
+	escape := false
+	for _, field := range rule {
+		if strings.ContainsAny(field, DefaultSep+`\`) {
+			escape = true
+			break
+		}
+	}
+	if !escape {
+		return strings.Join(rule, DefaultSep)
+	}
+
+	var b strings.Builder
+	for i, field := range rule {
+		if i > 0 {
+			b.WriteString(DefaultSep)
+		}
+		for _, c := range field {
+			if c == '\\' || c == ',' {
+				b.WriteByte('\\')
+			}
+			b.WriteRune(c)
+		}
+	}
+	return b.String()
+}
+
 // BuildIncrementalRoleLinks provides incremental build the role inheritance relations.
 func (model Model) BuildIncrementalRoleLinks(rmMap map[string]rbac.RoleManager, op PolicyOp, sec string, ptype string, rules [][]string) error {
 	if sec == "g" && rmMap[ptype] != nil {
@@ -179,7 +208,7 @@ func (model Model) HasPolicy(sec string, ptype string, rule []string) (bool, err
 	if err != nil {
 		return false, err
 	}
-	_, ok := model[sec][ptype].PolicyMap[strings.Join(rule, DefaultSep)]
+	_, ok := model[sec][ptype].PolicyMap[policyKey(rule)]
 	return ok, nil
 }
 
@@ -205,7 +234,7 @@ func (model Model) AddPolicy(sec string, ptype string, rule []string) error {
 		return err
 	}
 	assertion.Policy = append(assertion.Policy, rule)
-	assertion.PolicyMap[strings.Join(rule, DefaultSep)] = len(model[sec][ptype].Policy) - 1
+	assertion.PolicyMap[policyKey(rule)] = len(model[sec][ptype].Policy) - 1
 	assertion.PolicyVersion++
 
 	hasPriority := false
@@ -221,10 +250,10 @@ func (model Model) AddPolicy(sec string, ptype string, rule []string) error {
 					break
 				}
 				assertion.Policy[i] = assertion.Policy[i-1]
-				assertion.PolicyMap[strings.Join(assertion.Policy[i-1], DefaultSep)]++
+				assertion.PolicyMap[policyKey(assertion.Policy[i-1])]++
 			}
 			assertion.Policy[i] = rule
-			assertion.PolicyMap[strings.Join(rule, DefaultSep)] = i
+			assertion.PolicyMap[policyKey(rule)] = i
 		}
 	}
 	return nil
@@ -244,7 +273,7 @@ func (model Model) AddPoliciesWithAffected(sec string, ptype string, rules [][]s
 	}
 	var affected [][]string
 	for _, rule := range rules {
-		hashKey := strings.Join(rule, DefaultSep)
+		hashKey := policyKey(rule)
 		_, ok := model[sec][ptype].PolicyMap[hashKey]
 		if ok {
 			continue
@@ -264,7 +293,7 @@ func (model Model) RemovePolicy(sec string, ptype string, rule []string) (bool, 
 	if err != nil {
 		return false, err
 	}
-	key := strings.Join(rule, DefaultSep)
+	key := policyKey(rule)
 	index, ok := ast.PolicyMap[key]
 	if !ok {
 		return false, nil
@@ -277,7 +306,7 @@ func (model Model) RemovePolicy(sec string, ptype string, rule []string) (bool, 
 	ast.Policy = append(ast.Policy[:index], ast.Policy[index+1:]...)
 	delete(ast.PolicyMap, key)
 	for i := index; i < len(ast.Policy); i++ {
-		ast.PolicyMap[strings.Join(ast.Policy[i], DefaultSep)] = i
+		ast.PolicyMap[policyKey(ast.Policy[i])] = i
 	}
 	ast.PolicyVersion++
 	return true, nil
@@ -289,7 +318,7 @@ func (model Model) UpdatePolicy(sec string, ptype string, oldRule []string, newR
 	if err != nil {
 		return false, err
 	}
-	oldPolicy := strings.Join(oldRule, DefaultSep)
+	oldPolicy := policyKey(oldRule)
 	index, ok := model[sec][ptype].PolicyMap[oldPolicy]
 	if !ok {
 		return false, nil
@@ -297,7 +326,7 @@ func (model Model) UpdatePolicy(sec string, ptype string, oldRule []string, newR
 
 	model[sec][ptype].Policy[index] = newRule
 	delete(model[sec][ptype].PolicyMap, oldPolicy)
-	model[sec][ptype].PolicyMap[strings.Join(newRule, DefaultSep)] = index
+	model[sec][ptype].PolicyMap[policyKey(newRule)] = index
 	model[sec][ptype].PolicyVersion++
 
 	return true, nil
@@ -317,7 +346,7 @@ func (model Model) UpdatePolicies(sec string, ptype string, oldRules, newRules [
 	indexes := make([]int, len(oldRules))
 	seen := make(map[int]bool, len(oldRules))
 	for i, oldRule := range oldRules {
-		index, ok := assertion.PolicyMap[strings.Join(oldRule, DefaultSep)]
+		index, ok := assertion.PolicyMap[policyKey(oldRule)]
 		if !ok || seen[index] {
 			return false, nil
 		}
@@ -326,11 +355,11 @@ func (model Model) UpdatePolicies(sec string, ptype string, oldRules, newRules [
 	}
 
 	for _, oldRule := range oldRules {
-		delete(assertion.PolicyMap, strings.Join(oldRule, DefaultSep))
+		delete(assertion.PolicyMap, policyKey(oldRule))
 	}
 	for i, newRule := range newRules {
 		assertion.Policy[indexes[i]] = newRule
-		assertion.PolicyMap[strings.Join(newRule, DefaultSep)] = indexes[i]
+		assertion.PolicyMap[policyKey(newRule)] = indexes[i]
 	}
 	assertion.PolicyVersion++
 
@@ -354,7 +383,7 @@ func (model Model) RemovePoliciesWithAffected(sec string, ptype string, rules []
 	removeSet := make(map[string]struct{}, len(rules))
 
 	for _, rule := range rules {
-		key := strings.Join(rule, DefaultSep)
+		key := policyKey(rule)
 		if _, ok := assertion.PolicyMap[key]; !ok {
 			continue
 		}
@@ -372,7 +401,7 @@ func (model Model) RemovePoliciesWithAffected(sec string, ptype string, rules []
 	compactPolicy := assertion.Policy[:0]
 	compactPolicyMap := make(map[string]int, len(assertion.Policy)-len(removeSet))
 	for _, policyRule := range assertion.Policy {
-		key := strings.Join(policyRule, DefaultSep)
+		key := policyKey(policyRule)
 		if _, ok := removeSet[key]; ok {
 			continue
 		}
@@ -411,7 +440,7 @@ func (model Model) RemoveFilteredPolicy(sec string, ptype string, fieldIndex int
 			effects = append(effects, rule)
 		} else {
 			tmp = append(tmp, rule)
-			model[sec][ptype].PolicyMap[strings.Join(rule, DefaultSep)] = len(tmp) - 1
+			model[sec][ptype].PolicyMap[policyKey(rule)] = len(tmp) - 1
 		}
 	}
 

@@ -282,7 +282,7 @@ func (model Model) SortPoliciesBySubjectHierarchy() error {
 			return p1 > p2
 		})
 		for i, policy := range assertion.Policy {
-			assertion.PolicyMap[strings.Join(policy, ",")] = i
+			assertion.PolicyMap[policyKey(policy)] = i
 		}
 		assertion.PolicyVersion++
 	}
@@ -363,7 +363,7 @@ func (model Model) SortPoliciesByPriority() error {
 			return p1 < p2
 		})
 		for i, policy := range assertion.Policy {
-			assertion.PolicyMap[strings.Join(policy, ",")] = i
+			assertion.PolicyMap[policyKey(policy)] = i
 		}
 		assertion.PolicyVersion++
 	}

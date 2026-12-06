@@ -162,3 +162,32 @@ func testModelToText(t *testing.T, mData, mExpected string) {
 		}
 	}
 }
+
+func TestPolicyKeyDistinguishesSeparatorsInFields(t *testing.T) {
+	m, err := NewModelFromFile(basicExample)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rules := [][]string{{"a,b", "c", "read"}, {"a", "b,c", "read"}, {`a\`, "b,c", "read"}, {"a", `\b,c`, "read"}}
+	for _, rule := range rules {
+		if ok, _ := m.HasPolicy("p", "p", rule); ok {
+			t.Fatalf("HasPolicy(%q) = true before it was added", rule)
+		}
+		if err = m.AddPolicy("p", "p", rule); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if ok, _ := m.RemovePolicy("p", "p", rules[0]); !ok {
+		t.Fatalf("RemovePolicy(%q) = false", rules[0])
+	}
+	for _, rule := range rules[1:] {
+		if ok, _ := m.HasPolicy("p", "p", rule); !ok {
+			t.Errorf("HasPolicy(%q) = false after removing %q", rule, rules[0])
+		}
+	}
+	if ok, _ := m.HasPolicy("p", "p", rules[0]); ok {
+		t.Errorf("HasPolicy(%q) = true after it was removed", rules[0])
+	}
+}
