@@ -102,13 +102,18 @@ func (a *Adapter) loadPolicyFile(model model.Model, handler func(string, model.M
 
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+		line := policyFileLine(scanner.Text())
 		err = handler(line, model)
 		if err != nil {
 			return err
 		}
 	}
 	return scanner.Err()
+}
+
+// policyFileLine trims a line of a policy file, including the UTF-8 byte order mark that some editors write at the start of a file.
+func policyFileLine(line string) string {
+	return strings.TrimSpace(strings.TrimPrefix(line, "\ufeff"))
 }
 
 func (a *Adapter) savePolicyFile(text string) error {

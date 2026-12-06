@@ -18,6 +18,8 @@
 package casbin
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	fileadapter "github.com/casbin/casbin/v3/persist/file-adapter"
@@ -209,4 +211,28 @@ func TestFilteredAdapterInvalidFilepath(t *testing.T) {
 	if err := e.LoadFilteredPolicy(nil); err == nil {
 		t.Errorf("expected error in LoadFilteredPolicy, but got nil")
 	}
+}
+
+func TestFileAdaptersSkipByteOrderMark(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "policy.csv")
+	text := string([]byte{0xEF, 0xBB, 0xBF}) + "p, alice, data1, read\r\ng, bob, alice\r\n"
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	e, err := NewEnforcer("examples/rbac_model.conf", fileadapter.NewAdapter(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	testEnforce(t, e, "alice", "data1", "read", true)
+	testEnforce(t, e, "bob", "data1", "read", true)
+
+	e, err = NewEnforcer("examples/rbac_model.conf", fileadapter.NewFilteredAdapter(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = e.LoadFilteredPolicy(&fileadapter.Filter{P: []string{"alice"}}); err != nil {
+		t.Fatal(err)
+	}
+	testEnforce(t, e, "alice", "data1", "read", true)
 }

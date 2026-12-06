@@ -89,7 +89,7 @@ func (a *FilteredAdapter) loadFilteredPolicyFile(model model.Model, filter *Filt
 
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+		line := policyFileLine(scanner.Text())
 
 		if filterLine(line, filter) {
 			continue
