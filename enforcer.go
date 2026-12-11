@@ -56,8 +56,13 @@ type Enforcer struct {
 	matcherMap    sync.Map
 	policyIndexes sync.Map
 	denyCache     sync.Map
-	logger        log.Logger
-	detectors     []detector.Detector
+
+	matcherIndexPlans   sync.Map
+	policyValueIndexes  sync.Map
+	policyValueIndexMu  sync.Mutex
+	disableMatcherIndex bool
+	logger              log.Logger
+	detectors           []detector.Detector
 
 	enabled              bool
 	autoSave             bool
@@ -719,10 +724,12 @@ func NewEnforceContext(suffix string) EnforceContext {
 
 func (e *Enforcer) invalidateMatcherMap() {
 	e.matcherMap = sync.Map{}
+	e.matcherIndexPlans = sync.Map{}
 	e.bumpPolicyVersion()
 }
 
 func (e *Enforcer) resetPolicyCaches() {
+	e.resetMatcherIndexes()
 	e.policyIndexes.Range(func(_, value interface{}) bool {
 		value.(*policyIndex).reset()
 		return true
@@ -889,9 +896,17 @@ func (e *Enforcer) enforce(matcher string, explains *[]string, rvals ...interfac
 	var bucketIDs []uint32
 	var requestBucket uint32
 	var usePolicyIndex bool
+	var candidates []int
+	var useCandidates bool
 	if pIndex := e.getPolicyIndex(pType, rType); pIndex != nil {
 		bucketIDs = pIndex.ensureBuilt(e.model["p"][pType])
 		requestBucket, usePolicyIndex = pIndex.requestBucket(rvals)
+	} else if policyLen >= minIndexedPolicySize && matcherUsesPolicy && !e.disableMatcherIndex {
+		if _, ok := e.eft.(*effector.DefaultEffector); ok {
+			if plan := e.getMatcherIndexPlan(expString, rType, pType); plan != nil {
+				candidates, useCandidates = e.matcherIndexCandidates(plan, pType, rvals)
+			}
+		}
 	}
 
 	var policyEffects []effector.Effect
@@ -900,7 +915,12 @@ func (e *Enforcer) enforce(matcher string, explains *[]string, rvals ...interfac
 	var effect effector.Effect
 	var explainIndex int
 
-	if policyLen != 0 && matcherUsesPolicy { //nolint:nestif // TODO: reduce function complexity
+	if useCandidates { //nolint:nestif // TODO: reduce function complexity
+		effect, explainIndex, err = e.enforceCandidates(expression, &parameters, pType, pTokens, effectExpr, candidates)
+		if err != nil {
+			return false, err
+		}
+	} else if policyLen != 0 && matcherUsesPolicy {
 		policyEffects = make([]effector.Effect, policyLen)
 		matcherResults = make([]float64, policyLen)
 

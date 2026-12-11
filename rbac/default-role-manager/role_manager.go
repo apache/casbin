@@ -374,6 +374,63 @@ func (rm *RoleManagerImpl) GetRoles(name string, domains ...string) ([]string, e
 	return user.getRoles(), nil
 }
 
+// GetLinkedRoles returns name and every role that name inherits within the
+// maximum hierarchy level, that is, exactly the names n for which
+// HasLink(name, n) is true. It returns false when a matching function is set,
+// because HasLink then also holds for names that only match a pattern.
+func (rm *RoleManagerImpl) GetLinkedRoles(name string, domains ...string) ([]string, bool) {
+	if rm.matchingFunc != nil {
+		return nil, false
+	}
+
+	res := []string{name}
+	user, ok := rm.load(name)
+	if !ok {
+		return res, true
+	}
+
+	// Small sets are deduplicated by scanning res, larger ones with a map.
+	var seen map[string]struct{}
+	isNew := func(roleName string) bool {
+		if seen == nil {
+			for _, r := range res {
+				if r == roleName {
+					return false
+				}
+			}
+			if len(res) >= 16 {
+				seen = make(map[string]struct{}, 2*len(res))
+				for _, r := range res {
+					seen[r] = struct{}{}
+				}
+			}
+		} else if _, ok := seen[roleName]; ok {
+			return false
+		}
+		if seen != nil {
+			seen[roleName] = struct{}{}
+		}
+		return true
+	}
+
+	current := []*Role{user}
+	for level := 0; level < rm.maxHierarchyLevel && len(current) > 0; level++ {
+		var next []*Role
+		for _, role := range current {
+			role.rangeRoles(func(key, value interface{}) bool {
+				roleName := key.(string)
+				if isNew(roleName) {
+					res = append(res, roleName)
+					next = append(next, value.(*Role))
+				}
+				return true
+			})
+		}
+		current = next
+	}
+	return res, true
+}
+
 // GetUsers gets the users of a role.
 // domain is an unreferenced parameter here, may be used in other implementations.
 func (rm *RoleManagerImpl) GetUsers(name string, domain ...string) ([]string, error) {
@@ -744,6 +801,25 @@ func (dm *DomainManager) GetRoles(name string, domains ...string) ([]string, err
 	return rm.GetRoles(name, domains...)
 }
 
+// GetLinkedRoles returns name and every role that name inherits in the domain,
+// that is, exactly the names n for which HasLink(name, n, domain) is true.
+func (dm *DomainManager) GetLinkedRoles(name string, domains ...string) ([]string, bool) {
+	if dm.matchingFunc != nil {
+		return nil, false
+	}
+	domain, err := dm.getDomain(domains...)
+	if err != nil {
+		return nil, false
+	}
+	if rm, ok := dm.load(domain); ok {
+		return rm.GetLinkedRoles(name, domains...)
+	}
+	if dm.domainMatchingFunc == nil {
+		return []string{name}, true
+	}
+	return dm.getRoleManager(domain, false).GetLinkedRoles(name, domains...)
+}
+
 // GetUsers gets the users of a role.
 func (dm *DomainManager) GetUsers(name string, domains ...string) ([]string, error) {
 	domain, err := dm.getDomain(domains...)
@@ -872,6 +948,11 @@ func NewConditionalRoleManager(maxHierarchyLevel int) *ConditionalRoleManager {
 	_ = rm.Clear() // init allRoles and matchingFuncCache
 	rm.maxHierarchyLevel = maxHierarchyLevel
 	return &rm
+}
+
+// GetLinkedRoles returns false because links can depend on conditions.
+func (crm *ConditionalRoleManager) GetLinkedRoles(name string, domains ...string) ([]string, bool) {
+	return nil, false
 }
 
 // HasLink determines whether role: name1 inherits role: name2.
@@ -1201,6 +1282,11 @@ func NewConditionalDomainManager(maxHierarchyLevel int) *ConditionalDomainManage
 	_ = rm.Clear() // init allRoles and matchingFuncCache
 	rm.maxHierarchyLevel = maxHierarchyLevel
 	return &rm
+}
+
+// GetLinkedRoles returns false because links can depend on conditions.
+func (cdm *ConditionalDomainManager) GetLinkedRoles(name string, domains ...string) ([]string, bool) {
+	return nil, false
 }
 
 func (cdm *ConditionalDomainManager) load(name interface{}) (value *ConditionalRoleManager, ok bool) {
