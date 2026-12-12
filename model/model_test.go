@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/casbin/casbin/v3/config"
 	"github.com/casbin/casbin/v3/constant"
@@ -189,5 +190,25 @@ func TestPolicyKeyDistinguishesSeparatorsInFields(t *testing.T) {
 	}
 	if ok, _ := m.HasPolicy("p", "p", rules[0]); ok {
 		t.Errorf("HasPolicy(%q) = true after it was removed", rules[0])
+	}
+}
+
+func TestSubjectHierarchyMapWithCycle(t *testing.T) {
+	policies := [][]string{{"alice", "admin"}, {"admin", "r1"}, {"r1", "r2"}, {"r2", "r1"}, {"bob", "r2"}, {"r1", "top"}}
+	done := make(chan map[string]int)
+	go func() {
+		m, err := getSubjectHierarchyMap(policies)
+		if err != nil {
+			t.Error(err)
+		}
+		done <- m
+	}()
+	select {
+	case m := <-done:
+		if len(m) != 6 || m[getNameWithDomain(defaultDomain, "top")] != 0 {
+			t.Errorf("unexpected hierarchy: %v", m)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("getSubjectHierarchyMap did not finish on cyclic roles")
 	}
 }

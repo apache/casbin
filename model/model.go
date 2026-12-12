@@ -312,7 +312,8 @@ func getSubjectHierarchyMap(policies [][]string) (map[string]int, error) {
 		}
 		subjectHierarchyMap[child] = 1
 	}
-	// Use queues for levelOrder
+	// Use queues for levelOrder. A role appears at most once per level, and a cycle can only make the walk go on
+	// past as many levels as there are roles, so stop there.
 	queue := list.New()
 	for k, v := range subjectHierarchyMap {
 		root := k
@@ -321,21 +322,24 @@ func getSubjectHierarchyMap(policies [][]string) (map[string]int, error) {
 		}
 		lv := 0
 		queue.PushBack(root)
-		for queue.Len() != 0 {
+		for queue.Len() != 0 && lv <= len(subjectHierarchyMap) {
 			sz := queue.Len()
+			queued := make(map[string]bool)
 			for i := 0; i < sz; i++ {
 				node := queue.Front()
 				queue.Remove(node)
 				nodeValue := node.Value.(string)
 				subjectHierarchyMap[nodeValue] = lv
-				if _, ok := policyMap[nodeValue]; ok {
-					for _, child := range policyMap[nodeValue] {
+				for _, child := range policyMap[nodeValue] {
+					if !queued[child] {
+						queued[child] = true
 						queue.PushBack(child)
 					}
 				}
 			}
 			lv++
 		}
+		queue.Init()
 	}
 	return subjectHierarchyMap, nil
 }
