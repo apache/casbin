@@ -288,6 +288,9 @@ func SetSubtract(a []string, b []string) []string {
 
 // HasEval determine whether matcher contains function eval.
 func HasEval(s string) bool {
+	if !strings.Contains(s, "eval(") {
+		return false
+	}
 	return evalReg.MatchString(s)
 }
 

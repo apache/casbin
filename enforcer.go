@@ -1067,7 +1067,9 @@ func (e *Enforcer) getAndStoreMatcherExpression(hasEval bool, expString string, 
 	if err != nil {
 		return nil, err
 	}
-	e.matcherMap.Store(expString, expression)
+	if !hasEval {
+		e.matcherMap.Store(expString, expression)
+	}
 	return expression, nil
 }
 
@@ -1216,20 +1218,25 @@ func (p enforceParameters) Get(name string) (interface{}, error) {
 }
 
 func generateEvalFunction(functions map[string]govaluate.ExpressionFunction, parameters *enforceParameters) govaluate.ExpressionFunction {
+	compiled := map[string]*govaluate.EvaluableExpression{}
 	return func(args ...interface{}) (interface{}, error) {
 		if len(args) != 1 {
 			return nil, fmt.Errorf("function eval(subrule string) expected %d arguments, but got %d", 1, len(args))
 		}
 
-		expression, ok := args[0].(string)
+		rule, ok := args[0].(string)
 		if !ok {
 			return nil, errors.New("argument of eval(subrule string) must be a string")
 		}
-		expression = util.EscapeAssertion(expression)
+		if expr, ok := compiled[rule]; ok {
+			return expr.Eval(parameters)
+		}
+		expression := util.EscapeAssertion(rule)
 		expr, err := govaluate.NewEvaluableExpressionWithFunctions(expression, functions)
 		if err != nil {
 			return nil, fmt.Errorf("error while parsing eval parameter: %s, %s", expression, err.Error())
 		}
+		compiled[rule] = expr
 		return expr.Eval(parameters)
 	}
 }
