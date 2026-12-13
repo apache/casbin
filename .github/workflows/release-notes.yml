@@ -1,0 +1,102 @@
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+# Prepend the change log to a published vX.Y.Z GitHub release.
+# Only the release text is changed; assets are never touched.
+name: Release Notes
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, for example v1.2.3
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    if: ${{ github.repository_owner == 'apache' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Add change log to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "${TAG} is not a final release tag; nothing to do."
+            exit 0
+          fi
+
+          gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json body --jq '.body' | tr -d '\r' > body.md
+          if grep -Eq '^(Changes since v|## (Features|Fixes)$)' body.md; then
+            echo "${TAG} already has a change log."
+            exit 0
+          fi
+          RELEASE_DATE="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json publishedAt --jq '.publishedAt[0:10]')"
+
+          PREVIOUS_TAG="$(
+            git tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V -u |
+              awk -v current="${TAG}" '$0 == current { print previous; exit } { previous = $0 }'
+          )"
+          if [ -z "${PREVIOUS_TAG}" ]; then
+            echo "No earlier release before ${TAG}; nothing to compare."
+            exit 0
+          fi
+
+          git log --no-merges --pretty=format:'%s (%h)' "${PREVIOUS_TAG}..${TAG}" > commits.txt
+          echo >> commits.txt
+
+          section() {
+            local title="$1" lines="$2"
+            if [ -n "${lines}" ]; then
+              printf '## %s\n\n' "${title}"
+              printf '%s\n' "${lines}" | sed 's/^/- /'
+              echo
+            fi
+          }
+          type_re='^(feat|fix|perf|docs?)(\(.+\))?!?: '
+
+          {
+            echo "# [${TAG#v}](https://github.com/${GITHUB_REPOSITORY}/compare/${PREVIOUS_TAG}...${TAG}) (${RELEASE_DATE})"
+            echo
+            echo "Changes since ${PREVIOUS_TAG}."
+            echo
+            section Features "$(grep -Ei '^feat(\(.+\))?!?: ' commits.txt || true)"
+            section Fixes "$(grep -Ei '^fix(\(.+\))?!?: ' commits.txt || true)"
+            section Performance "$(grep -Ei '^perf(\(.+\))?!?: ' commits.txt || true)"
+            section Docs "$(grep -Ei '^docs?(\(.+\))?!?: ' commits.txt || true)"
+            section "Other Changes" "$(grep -Eiv "${type_re}" commits.txt | grep -v '^$' || true)"
+            cat body.md
+          } > RELEASE_NOTES.md
+
+          gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --notes-file RELEASE_NOTES.md
+          echo "Added the change log for ${PREVIOUS_TAG}..${TAG} to ${TAG}."
