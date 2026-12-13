@@ -57,7 +57,7 @@ jobs:
           fi
 
           gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json body --jq '.body' | tr -d '\r' > body.md
-          if grep -Eq '^(Changes since v|## (Features|Fixes)$)' body.md; then
+          if grep -Eq '^(Changes since v|#{2,3} (Features|Bug Fixes|Fixes|Performance Improvements)$)' body.md; then
             echo "${TAG} already has a change log."
             exit 0
           fi
