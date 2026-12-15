@@ -1,0 +1,2 @@
+p, alice, vehicle_data, "speed, battery"
+p, bob, vehicle_data, "speed, battery, location"

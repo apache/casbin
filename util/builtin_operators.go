@@ -691,6 +691,92 @@ func GlobMatchFunc(args ...interface{}) (interface{}, error) {
 	return GlobMatch(name1, name2)
 }
 
+// toStringSet converts a set argument of a matcher function to a set of strings.
+// A string is split by commas and each element is trimmed, so "a, b" and "a,b" are the same set.
+func toStringSet(arg interface{}) (map[string]struct{}, error) {
+	set := map[string]struct{}{}
+	switch value := arg.(type) {
+	case string:
+		for _, item := range strings.Split(value, ",") {
+			if item = strings.TrimSpace(item); item != "" {
+				set[item] = struct{}{}
+			}
+		}
+	case []string:
+		for _, item := range value {
+			set[item] = struct{}{}
+		}
+	case []interface{}:
+		for _, item := range value {
+			str, ok := item.(string)
+			if !ok {
+				return nil, fmt.Errorf("set element %v is not a string", item)
+			}
+			set[str] = struct{}{}
+		}
+	default:
+		return nil, fmt.Errorf("%v is not a string or a list of strings", arg)
+	}
+	return set, nil
+}
+
+func setArgs(name string, args ...interface{}) (map[string]struct{}, map[string]struct{}, error) {
+	if len(args) != 2 {
+		return nil, nil, fmt.Errorf("%s: expected 2 arguments, but got %d", name, len(args))
+	}
+	set1, err := toStringSet(args[0])
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", name, err)
+	}
+	set2, err := toStringSet(args[1])
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", name, err)
+	}
+	return set1, set2, nil
+}
+
+func setContains(set1, set2 map[string]struct{}) bool {
+	for item := range set2 {
+		if _, ok := set1[item]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// SetContainsFunc returns whether every element of the second set is in the first set.
+// A set is a list of strings or a comma-separated string, for example setContains(p.fields, r.fields).
+func SetContainsFunc(args ...interface{}) (interface{}, error) {
+	set1, set2, err := setArgs("setContains", args...)
+	if err != nil {
+		return false, err
+	}
+	return setContains(set1, set2), nil
+}
+
+// SetIntersectsFunc returns whether the two sets have an element in common.
+func SetIntersectsFunc(args ...interface{}) (interface{}, error) {
+	set1, set2, err := setArgs("setIntersects", args...)
+	if err != nil {
+		return false, err
+	}
+	for item := range set2 {
+		if _, ok := set1[item]; ok {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// SetEquivalentFunc returns whether the two sets have the same elements.
+func SetEquivalentFunc(args ...interface{}) (interface{}, error) {
+	set1, set2, err := setArgs("setEquivalent", args...)
+	if err != nil {
+		return false, err
+	}
+	return len(set1) == len(set2) && setContains(set1, set2), nil
+}
+
 // GenerateGFunction is the factory method of the g(_, _[, _]) function.
 // If useCache is true, results are memoized per unique argument combination for performance.
 // Set useCache to false when inputs are high-cardinality (e.g. UUIDs) to avoid unbounded memory growth.

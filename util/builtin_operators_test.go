@@ -770,3 +770,35 @@ func TestTestMatch(t *testing.T) {
 	testTimeMatch(t, "0000-01-01 00:00:00", "_", true)
 	testTimeMatch(t, "9999-12-30 00:00:00", "_", false)
 }
+
+func testSetFunc(t *testing.T, name string, fn func(args ...interface{}) (interface{}, error), res bool, errMsg string, args ...interface{}) {
+	t.Helper()
+	myRes, err := fn(args...)
+	myErr := ""
+	if err != nil {
+		myErr = err.Error()
+	}
+	if myErr != errMsg {
+		t.Errorf("%s%v: error %q, supposed to be %q", name, args, myErr, errMsg)
+	}
+	if myRes != res {
+		t.Errorf("%s%v: %v, supposed to be %v", name, args, myRes, res)
+	}
+}
+
+func TestSetFunctions(t *testing.T) {
+	authorized := "speed, battery"
+	testSetFunc(t, "setContains", SetContainsFunc, true, "", authorized, "speed")
+	testSetFunc(t, "setContains", SetContainsFunc, true, "", authorized, []string{"battery", "speed"})
+	testSetFunc(t, "setContains", SetContainsFunc, false, "", authorized, []string{"speed", "location"})
+	testSetFunc(t, "setContains", SetContainsFunc, true, "", authorized, "")
+	testSetFunc(t, "setContains", SetContainsFunc, true, "", []interface{}{"speed", "battery"}, "battery,speed")
+	testSetFunc(t, "setIntersects", SetIntersectsFunc, true, "", authorized, []string{"speed", "location"})
+	testSetFunc(t, "setIntersects", SetIntersectsFunc, false, "", authorized, "location")
+	testSetFunc(t, "setIntersects", SetIntersectsFunc, false, "", authorized, "")
+	testSetFunc(t, "setEquivalent", SetEquivalentFunc, true, "", authorized, "battery,speed,speed")
+	testSetFunc(t, "setEquivalent", SetEquivalentFunc, false, "", authorized, "speed")
+	testSetFunc(t, "setContains", SetContainsFunc, false, "setContains: expected 2 arguments, but got 1", authorized)
+	testSetFunc(t, "setContains", SetContainsFunc, false, "setContains: 1 is not a string or a list of strings", authorized, 1)
+	testSetFunc(t, "setContains", SetContainsFunc, false, "setContains: set element 1 is not a string", authorized, []interface{}{"speed", 1})
+}

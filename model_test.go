@@ -832,3 +832,26 @@ func TestReBACModel(t *testing.T) {
 	testEnforce(t, e, "bob", "doc3", "read", false)
 	testEnforce(t, e, "bob", "doc3", "write", false)
 }
+
+func TestSetMatchModel(t *testing.T) {
+	e, _ := NewEnforcer("examples/set_match_model.conf", "examples/set_match_policy.csv")
+
+	testEnforce(t, e, "alice", "vehicle_data", "speed", true)
+	testEnforce(t, e, "alice", "vehicle_data", "speed,battery", true)
+	testEnforce(t, e, "alice", "vehicle_data", "speed,location", false)
+	testEnforce(t, e, "bob", "vehicle_data", "speed,location", true)
+
+	ok, err := e.Enforce("alice", "vehicle_data", []string{"battery", "speed"})
+	if err != nil || !ok {
+		t.Errorf("alice should be allowed to read a subset of her fields: %v, %v", ok, err)
+	}
+	ok, err = e.Enforce("alice", "vehicle_data", []string{"speed", "location"})
+	if err != nil || ok {
+		t.Errorf("alice should be denied a field she is not authorized for: %v, %v", ok, err)
+	}
+
+	ok, err = e.EnforceWithMatcher("setIntersects('speed, location', r.fields)", "alice", "vehicle_data", "location")
+	if err != nil || !ok {
+		t.Errorf("a string literal should work as a set: %v, %v", ok, err)
+	}
+}

@@ -52,6 +52,9 @@ func LoadFunctionMap() FunctionMap {
 	fm.AddFunction("regexMatch", util.RegexMatchFunc)
 	fm.AddFunction("ipMatch", util.IPMatchFunc)
 	fm.AddFunction("globMatch", util.GlobMatchFunc)
+	fm.AddFunction("setContains", util.SetContainsFunc)
+	fm.AddFunction("setIntersects", util.SetIntersectsFunc)
+	fm.AddFunction("setEquivalent", util.SetEquivalentFunc)
 
 	return *fm
 }
