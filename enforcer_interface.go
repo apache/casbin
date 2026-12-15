@@ -65,6 +65,11 @@ type IEnforcer interface {
 	BatchEnforce(requests [][]interface{}) ([]bool, error)
 	BatchEnforceWithMatcher(matcher string, requests [][]interface{}) ([]bool, error)
 	Explain(rvals ...interface{}) (string, error)
+	EnforceWithEvidence(rvals ...interface{}) (*Evidence, error)
+	GetPolicyVersion() uint64
+	GetPolicyHash() string
+	GetModelHash() string
+	SetInstanceID(id string)
 
 	/* RBAC API */
 	GetRolesForUser(name string, domain ...string) ([]string, error)

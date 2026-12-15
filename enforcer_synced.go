@@ -211,6 +211,28 @@ func (e *SyncedEnforcer) EnforceEx(rvals ...interface{}) (bool, []string, error)
 	return e.Enforcer.EnforceEx(rvals...)
 }
 
+// EnforceWithEvidence decides a request like Enforce and returns the decision
+// together with the policy version, the hashes and the rule it was made from.
+func (e *SyncedEnforcer) EnforceWithEvidence(rvals ...interface{}) (*Evidence, error) {
+	e.m.RLock()
+	defer e.m.RUnlock()
+	return e.Enforcer.EnforceWithEvidence(rvals...)
+}
+
+// GetPolicyHash returns the SHA-256 of all policy and grouping policy rules.
+func (e *SyncedEnforcer) GetPolicyHash() string {
+	e.m.RLock()
+	defer e.m.RUnlock()
+	return e.Enforcer.GetPolicyHash()
+}
+
+// GetModelHash returns the SHA-256 of the model definitions.
+func (e *SyncedEnforcer) GetModelHash() string {
+	e.m.RLock()
+	defer e.m.RUnlock()
+	return e.Enforcer.GetModelHash()
+}
+
 // EnforceExWithMatcher use a custom matcher and explain enforcement by informing matched rules.
 func (e *SyncedEnforcer) EnforceExWithMatcher(matcher string, rvals ...interface{}) (bool, []string, error) {
 	e.m.RLock()

@@ -58,6 +58,19 @@ type LogEntry struct {
 	// RuleCount is the number of rules affected by the operation.
 	RuleCount int
 
+	// PolicyVersion is the enforcer's policy version after the event, see Enforcer.GetPolicyVersion.
+	PolicyVersion uint64
+	// PolicyHash is the hash of the policy an enforce decision was made from.
+	PolicyHash string
+	// ModelHash is the hash of the model an enforce decision was made from.
+	ModelHash string
+	// RequestHash is the hash of the enforce request values.
+	RequestHash string
+	// EngineVersion is the version of the Casbin module.
+	EngineVersion string
+	// InstanceID is the identifier set with Enforcer.SetInstanceID.
+	InstanceID string
+
 	// Error contains any error that occurred during the event.
 	Error error
 }

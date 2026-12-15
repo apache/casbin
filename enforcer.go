@@ -73,6 +73,7 @@ type Enforcer struct {
 	gFunctionCache       bool
 
 	aiConfig AIConfig
+	evidence evidenceState
 }
 
 // EnforceContext is used as the first element of the parameter "rvals" in method "enforce".
@@ -1022,9 +1023,12 @@ func (e *Enforcer) enforce(matcher string, explains *[]string, rvals ...interfac
 		}
 	}
 
-	if explains != nil {
-		if explainIndex != -1 && len(e.model["p"][pType].Policy) > explainIndex {
+	if explainIndex != -1 && len(e.model["p"][pType].Policy) > explainIndex {
+		if explains != nil {
 			*explains = e.model["p"][pType].Policy[explainIndex]
+		}
+		if logEntry != nil {
+			logEntry.Rules = [][]string{e.model["p"][pType].Policy[explainIndex]}
 		}
 	}
 

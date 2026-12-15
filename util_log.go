@@ -45,6 +45,7 @@ func (e *Enforcer) onLogAfterEvent(logEntry *log.LogEntry) {
 func (e *Enforcer) onLogAfterEventWithError(logEntry *log.LogEntry, err error) {
 	if e.logger != nil && logEntry != nil {
 		logEntry.Error = err
+		e.stampLogEntry(logEntry, false)
 		_ = e.logger.OnAfterEvent(logEntry)
 	}
 }
@@ -74,6 +75,7 @@ func (e *Enforcer) onLogBeforeEventInLoadPolicy() *log.LogEntry {
 func (e *Enforcer) onLogAfterEventInLoadPolicy(logEntry *log.LogEntry, newModel model.Model) {
 	if e.logger != nil && logEntry != nil {
 		logEntry.RuleCount = countModelRules(newModel)
+		e.stampLogEntry(logEntry, true)
 		_ = e.logger.OnAfterEvent(logEntry)
 	}
 }
@@ -93,7 +95,21 @@ func (e *Enforcer) onLogBeforeEventInSavePolicy() *log.LogEntry {
 
 // onLogAfterEventInSavePolicy finalizes logging for SavePolicy operation.
 func (e *Enforcer) onLogAfterEventInSavePolicy(logEntry *log.LogEntry) {
+	if logEntry != nil {
+		e.stampLogEntry(logEntry, true)
+	}
 	e.onLogAfterEvent(logEntry)
+}
+
+// stampLogEntry sets the policy version, engine version and instance of a policy event,
+// and the policy and model hashes when withHashes is true.
+func (e *Enforcer) stampLogEntry(logEntry *log.LogEntry, withHashes bool) {
+	logEntry.PolicyVersion = e.getPolicyVersion()
+	logEntry.EngineVersion = getEngineVersion()
+	logEntry.InstanceID = e.GetInstanceID()
+	if withHashes {
+		logEntry.PolicyHash, logEntry.ModelHash = e.getHashes()
+	}
 }
 
 // createEnforceLogEntry creates a log entry for enforce events with subject, object, action, and domain extracted from rvals.
@@ -130,6 +146,13 @@ func (e *Enforcer) onLogBeforeEventInEnforce(rvals []interface{}) *log.LogEntry 
 		return nil
 	}
 	logEntry := e.createEnforceLogEntry(rvals)
+	evidence := e.newEvidence(rvals)
+	logEntry.PolicyVersion = evidence.PolicyVersion
+	logEntry.PolicyHash = evidence.PolicyHash
+	logEntry.ModelHash = evidence.ModelHash
+	logEntry.RequestHash = evidence.RequestHash
+	logEntry.EngineVersion = evidence.EngineVersion
+	logEntry.InstanceID = evidence.InstanceID
 	_ = e.logger.OnBeforeEvent(logEntry)
 	return logEntry
 }
@@ -162,6 +185,7 @@ func (e *Enforcer) logPolicyOperation(eventType log.EventType, sec string, rule 
 			logEntry.RuleCount = 0
 			logEntry.Error = err
 		}
+		e.stampLogEntry(logEntry, false)
 		_ = e.logger.OnAfterEvent(logEntry)
 	}
 
