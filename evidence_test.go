@@ -18,6 +18,7 @@
 package casbin
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/casbin/casbin/v3/log"
@@ -178,5 +179,36 @@ func TestLogEntryEvidence(t *testing.T) {
 	}
 	if loadEntry.PolicyHash != e.GetPolicyHash() {
 		t.Errorf("loadPolicy entry should record the loaded policy hash")
+	}
+}
+
+func TestEnforceWithEvidenceObligations(t *testing.T) {
+	e, err := NewEnforcer("examples/obligation_model.conf", "examples/obligation_policy.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	evidence, err := e.EnforceWithEvidence("alice", "vehicle/trip", "read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !evidence.Allowed || !reflect.DeepEqual(evidence.Obligations, []string{"delete_after_30d", "mask_location"}) {
+		t.Errorf("unexpected obligations: %+v", evidence)
+	}
+
+	evidence, err = e.EnforceWithEvidence("bob", "vehicle/trip", "read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !evidence.Allowed || len(evidence.Obligations) != 0 {
+		t.Errorf("a rule without obligations should return none: %+v", evidence)
+	}
+
+	evidence, err = e.EnforceWithEvidence("eve", "vehicle/trip", "read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if evidence.Allowed || len(evidence.Obligations) != 0 {
+		t.Errorf("a denied request without a deciding rule should return no obligations: %+v", evidence)
 	}
 }

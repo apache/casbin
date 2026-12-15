@@ -1,0 +1,2 @@
+p, alice, vehicle/trip, read, "delete_after_30d, mask_location"
+p, bob, vehicle/trip, read,

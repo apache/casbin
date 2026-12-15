@@ -40,6 +40,10 @@ type Evidence struct {
 	Allowed bool
 	// Explain is the policy rule that decided the request, if any.
 	Explain []string
+	// Obligations are the comma-separated values of the obl field of the deciding rule,
+	// like "delete_after_30d, mask_location" in a policy defined as p = sub, obj, act, obl.
+	// Casbin only returns them; the caller has to carry them out.
+	Obligations []string
 	// PolicyVersion is the value of GetPolicyVersion when the decision was made.
 	PolicyVersion uint64
 	// PolicyHash is the value of GetPolicyHash when the decision was made.
@@ -123,8 +127,35 @@ func (e *Enforcer) EnforceWithEvidence(rvals ...interface{}) (*Evidence, error) 
 	}
 	evidence.Allowed = allowed
 	evidence.Explain = explain
+	evidence.Obligations = e.getObligations(rvals, explain)
 	evidence.Time = time.Now()
 	return evidence, nil
+}
+
+func (e *Enforcer) getObligations(rvals []interface{}, rule []string) []string {
+	pType := "p"
+	if len(rvals) > 0 {
+		if enforceContext, ok := rvals[0].(EnforceContext); ok {
+			pType = enforceContext.PType
+		}
+	}
+	ast, ok := e.model["p"][pType]
+	if !ok {
+		return nil
+	}
+	for i, token := range ast.Tokens {
+		if token != pType+"_obl" || i >= len(rule) {
+			continue
+		}
+		var obligations []string
+		for _, obligation := range strings.Split(rule[i], ",") {
+			if obligation = strings.TrimSpace(obligation); obligation != "" {
+				obligations = append(obligations, obligation)
+			}
+		}
+		return obligations
+	}
+	return nil
 }
 
 func (e *Enforcer) newEvidence(rvals []interface{}) *Evidence {
