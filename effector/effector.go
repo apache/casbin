@@ -15,7 +15,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-package effector //nolint:cyclop // TODO
+package effector
 
 // Effect is the result for a policy rule.
 type Effect int
@@ -25,6 +25,9 @@ const (
 	Allow Effect = iota
 	Indeterminate
 	Deny
+	// Review means that a matched rule allows the request only after it is approved.
+	// It is the effect of a policy rule whose eft is "review".
+	Review
 )
 
 // Effector is the interface for Casbin effectors.

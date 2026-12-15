@@ -52,6 +52,8 @@ type LogEntry struct {
 	Domain string
 	// Allowed indicates whether the enforcement request was allowed.
 	Allowed bool
+	// Decision is "allow", "deny" or "review" (allowed only after approval) for an enforce event.
+	Decision string
 
 	// Rules contains the policy rules involved in the operation.
 	Rules [][]string

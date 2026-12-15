@@ -29,15 +29,44 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/casbin/casbin/v3/effector"
 )
 
 const casbinModulePath = "github.com/casbin/casbin/v3"
 
+// Decision is the outcome of a request.
+type Decision string
+
+// Values of Decision.
+const (
+	DecisionAllow Decision = "allow"
+	DecisionDeny  Decision = "deny"
+	// DecisionReview means that the request is allowed only after it is approved,
+	// because the rule that decided it has the eft "review". Enforce returns false for it.
+	DecisionReview Decision = "review"
+)
+
+func decisionOf(effect effector.Effect) Decision {
+	switch effect {
+	case effector.Allow:
+		return DecisionAllow
+	case effector.Review:
+		return DecisionReview
+	case effector.Indeterminate, effector.Deny:
+		return DecisionDeny
+	default:
+		return DecisionDeny
+	}
+}
+
 // Evidence records what a decision was made from, so that it can be audited
 // and linked to the policy change that produced it.
 type Evidence struct {
-	// Allowed is the decision.
+	// Allowed is the decision, false when Decision is DecisionReview.
 	Allowed bool
+	// Decision is DecisionAllow, DecisionDeny or DecisionReview.
+	Decision Decision
 	// Explain is the policy rule that decided the request, if any.
 	Explain []string
 	// Obligations are the comma-separated values of the obl field of the deciding rule,
@@ -121,11 +150,13 @@ func (e *Enforcer) GetInstanceID() string {
 func (e *Enforcer) EnforceWithEvidence(rvals ...interface{}) (*Evidence, error) {
 	evidence := e.newEvidence(rvals)
 	explain := []string{}
-	allowed, err := e.enforce("", &explain, rvals...)
+	effect := effector.Indeterminate
+	allowed, err := e.enforceWithEffect("", &explain, &effect, rvals...)
 	if err != nil {
 		return nil, err
 	}
 	evidence.Allowed = allowed
+	evidence.Decision = decisionOf(effect)
 	evidence.Explain = explain
 	evidence.Obligations = e.getObligations(rvals, explain)
 	evidence.Time = time.Now()

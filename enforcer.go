@@ -794,8 +794,27 @@ func (e *Enforcer) bumpPolicyVersion() {
 	atomic.AddUint64(&e.policyVersion, 1)
 }
 
+// effectOfEft returns the effect of a policy rule with the given eft value.
+func effectOfEft(eft string) effector.Effect {
+	switch eft {
+	case "allow":
+		return effector.Allow
+	case "deny":
+		return effector.Deny
+	case "review":
+		return effector.Review
+	default:
+		return effector.Indeterminate
+	}
+}
+
 // enforce use a custom matcher to decides whether a "subject" can access a "object" with the operation "action", input parameters are usually: (matcher, sub, obj, act), use model matcher by default when matcher is "".
-func (e *Enforcer) enforce(matcher string, explains *[]string, rvals ...interface{}) (ok bool, err error) { //nolint:funlen,cyclop,gocyclo // TODO: reduce function complexity
+func (e *Enforcer) enforce(matcher string, explains *[]string, rvals ...interface{}) (bool, error) {
+	return e.enforceWithEffect(matcher, explains, nil, rvals...)
+}
+
+// enforceWithEffect is enforce that also stores the merged effect in effectOut when it is not nil.
+func (e *Enforcer) enforceWithEffect(matcher string, explains *[]string, effectOut *effector.Effect, rvals ...interface{}) (ok bool, err error) { //nolint:funlen,cyclop,gocyclo // TODO: reduce function complexity
 	logEntry := e.onLogBeforeEventInEnforce(rvals)
 
 	defer func() {
@@ -809,6 +828,12 @@ func (e *Enforcer) enforce(matcher string, explains *[]string, rvals ...interfac
 	}()
 
 	if !e.enabled {
+		if effectOut != nil {
+			*effectOut = effector.Allow
+		}
+		if logEntry != nil {
+			logEntry.Decision = string(DecisionAllow)
+		}
 		return true, nil
 	}
 
@@ -936,15 +961,7 @@ func (e *Enforcer) enforce(matcher string, explains *[]string, rvals ...interfac
 			}
 
 			if j, ok := pTokens[pType+"_eft"]; ok {
-				eft := pvals[j]
-				switch eft {
-				case "allow":
-					policyEffects[policyIndex] = effector.Allow
-				case "deny":
-					policyEffects[policyIndex] = effector.Deny
-				default:
-					policyEffects[policyIndex] = effector.Indeterminate
-				}
+				policyEffects[policyIndex] = effectOfEft(pvals[j])
 			} else {
 				policyEffects[policyIndex] = effector.Allow
 			}
@@ -1030,6 +1047,13 @@ func (e *Enforcer) enforce(matcher string, explains *[]string, rvals ...interfac
 		if logEntry != nil {
 			logEntry.Rules = [][]string{e.model["p"][pType].Policy[explainIndex]}
 		}
+	}
+
+	if effectOut != nil {
+		*effectOut = effect
+	}
+	if logEntry != nil {
+		logEntry.Decision = string(decisionOf(effect))
 	}
 
 	// effect -> result

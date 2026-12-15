@@ -406,13 +406,7 @@ func (e *Enforcer) enforceCandidates(expression *govaluate.EvaluableExpression, 
 		pvals := policy[policyIndex]
 		policyEffects[i] = effector.Allow
 		if hasEft {
-			switch pvals[eftIndex] {
-			case "allow":
-			case "deny":
-				policyEffects[i] = effector.Deny
-			default:
-				policyEffects[i] = effector.Indeterminate
-			}
+			policyEffects[i] = effectOfEft(pvals[eftIndex])
 		}
 
 		parameters.pVals = pvals

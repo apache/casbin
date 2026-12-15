@@ -39,14 +39,15 @@ func (e *DefaultEffector) MergeEffects(expr string, effects []Effect, matches []
 
 	switch expr {
 	case constant.AllowOverrideEffect:
-		if matches[policyIndex] == 0 {
-			break
-		}
 		// only check the current policyIndex
-		if effects[policyIndex] == Allow {
+		if matches[policyIndex] != 0 && effects[policyIndex] == Allow {
 			result = Allow
 			explainIndex = policyIndex
 			break
+		}
+		// if no allow rules are matched at last, a matched review rule requires approval
+		if policyIndex == policyLength-1 {
+			result, explainIndex = firstMatched(Review, effects, matches)
 		}
 	case constant.DenyOverrideEffect:
 		// only check the current policyIndex
@@ -55,9 +56,12 @@ func (e *DefaultEffector) MergeEffects(expr string, effects []Effect, matches []
 			explainIndex = policyIndex
 			break
 		}
-		// if no deny rules are matched  at last, then allow
+		// if no deny rules are matched at last, then allow unless a review rule is matched
 		if policyIndex == policyLength-1 {
-			result = Allow
+			result, explainIndex = firstMatched(Review, effects, matches)
+			if result == Indeterminate {
+				result = Allow
+			}
 		}
 	case constant.AllowAndDenyEffect:
 		// short-circuit if matched deny rule
@@ -73,18 +77,10 @@ func (e *DefaultEffector) MergeEffects(expr string, effects []Effect, matches []
 			// choose not to short-circuit
 			return result, explainIndex, nil
 		}
-		// merge all effects at last
-		for i, eft := range effects {
-			if matches[i] == 0 {
-				continue
-			}
-
-			if eft == Allow {
-				result = Allow
-				// set hit rule to first matched allow rule
-				explainIndex = i
-				break
-			}
+		// merge all effects at last: the first matched allow rule, else the first matched review rule
+		result, explainIndex = firstMatched(Allow, effects, matches)
+		if result == Indeterminate {
+			result, explainIndex = firstMatched(Review, effects, matches)
 		}
 	case constant.PriorityEffect, constant.SubjectPriorityEffect:
 		// reverse merge, short-circuit may be earlier
@@ -94,11 +90,7 @@ func (e *DefaultEffector) MergeEffects(expr string, effects []Effect, matches []
 			}
 
 			if effects[i] != Indeterminate {
-				if effects[i] == Allow {
-					result = Allow
-				} else {
-					result = Deny
-				}
+				result = effects[i]
 				explainIndex = i
 				break
 			}
@@ -108,4 +100,14 @@ func (e *DefaultEffector) MergeEffects(expr string, effects []Effect, matches []
 	}
 
 	return result, explainIndex, nil
+}
+
+// firstMatched returns effect and the index of the first matched rule with it, or Indeterminate and -1.
+func firstMatched(effect Effect, effects []Effect, matches []float64) (Effect, int) {
+	for i, eft := range effects {
+		if matches[i] != 0 && eft == effect {
+			return effect, i
+		}
+	}
+	return Indeterminate, -1
 }
