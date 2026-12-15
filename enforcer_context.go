@@ -21,6 +21,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 
 	Err "github.com/casbin/casbin/v3/errors"
 	"github.com/casbin/casbin/v3/model"
@@ -57,40 +58,46 @@ func NewContextEnforcer(params ...interface{}) (IEnforcerContext, error) {
 
 // LoadPolicyCtx loads all policy rules from the storage with context.
 func (e *ContextEnforcer) LoadPolicyCtx(ctx context.Context) error {
-	newModel, err := e.loadPolicyFromAdapterCtx(ctx, e.model)
+	newModel, storeVersion, err := e.loadPolicyFromAdapterCtx(ctx, e.model)
 	if err != nil {
 		return err
 	}
-	err = e.applyModifiedModel(newModel)
+	err = e.applyModifiedModel(newModel, storeVersion)
 	if err != nil {
 		return err
 	}
 	return nil
 }
 
-func (e *ContextEnforcer) loadPolicyFromAdapterCtx(ctx context.Context, baseModel model.Model) (model.Model, error) {
+func (e *ContextEnforcer) loadPolicyFromAdapterCtx(ctx context.Context, baseModel model.Model) (model.Model, uint64, error) {
+	storeVersion := e.readStoreVersion()
 	newModel := baseModel.Copy()
 	newModel.ClearPolicy()
 
 	if err := e.adapterCtx.LoadPolicyCtx(ctx, newModel); err != nil && err.Error() != "invalid file path, file path cannot be empty" {
-		return nil, err
+		return nil, 0, err
 	}
 
 	if err := newModel.SortPoliciesBySubjectHierarchy(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
 	if err := newModel.SortPoliciesByPriority(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	return newModel, nil
+	return newModel, storeVersion, nil
 }
 
 // LoadFilteredPolicyCtx loads all policy rules from the storage with context and filter.
 func (e *Enforcer) LoadFilteredPolicyCtx(ctx context.Context, filter interface{}) error {
+	storeVersion := e.readStoreVersion()
 	e.model.ClearPolicy()
-	return e.loadFilteredPolicyCtx(ctx, filter)
+	if err := e.loadFilteredPolicyCtx(ctx, filter); err != nil {
+		return err
+	}
+	atomic.StoreUint64(&e.storeVersion, storeVersion)
+	return nil
 }
 
 // LoadIncrementalFilteredPolicyCtx append a filtered policy from file/database with context.

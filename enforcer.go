@@ -42,6 +42,7 @@ import (
 // Enforcer is the main interface for authorization enforcement and policy management.
 type Enforcer struct {
 	policyVersion uint64
+	storeVersion  uint64
 
 	modelPath string
 	model     model.Model
@@ -401,12 +402,12 @@ func (e *Enforcer) clearRoleLinks() {
 func (e *Enforcer) LoadPolicy() error {
 	logEntry := e.onLogBeforeEventInLoadPolicy()
 
-	newModel, err := e.loadPolicyFromAdapter(e.model)
+	newModel, storeVersion, err := e.loadPolicyFromAdapter(e.model)
 	if err != nil {
 		e.onLogAfterEventWithError(logEntry, err)
 		return err
 	}
-	err = e.applyModifiedModel(newModel)
+	err = e.applyModifiedModel(newModel, storeVersion)
 	if err != nil {
 		e.onLogAfterEventWithError(logEntry, err)
 		return err
@@ -423,26 +424,27 @@ func (e *Enforcer) LoadPolicy() error {
 	return nil
 }
 
-func (e *Enforcer) loadPolicyFromAdapter(baseModel model.Model) (model.Model, error) {
+func (e *Enforcer) loadPolicyFromAdapter(baseModel model.Model) (model.Model, uint64, error) {
+	storeVersion := e.readStoreVersion()
 	newModel := baseModel.Copy()
 	newModel.ClearPolicy()
 
 	if err := e.adapter.LoadPolicy(newModel); err != nil && err.Error() != "invalid file path, file path cannot be empty" {
-		return nil, err
+		return nil, 0, err
 	}
 
 	if err := newModel.SortPoliciesBySubjectHierarchy(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
 	if err := newModel.SortPoliciesByPriority(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	return newModel, nil
+	return newModel, storeVersion, nil
 }
 
-func (e *Enforcer) applyModifiedModel(newModel model.Model) error {
+func (e *Enforcer) applyModifiedModel(newModel model.Model, storeVersion uint64) error {
 	var err error
 	needToRebuild := false
 	defer func() {
@@ -468,6 +470,7 @@ func (e *Enforcer) applyModifiedModel(newModel model.Model) error {
 	e.model = newModel
 	e.resetPolicyCaches()
 	e.invalidateMatcherMap()
+	atomic.StoreUint64(&e.storeVersion, storeVersion)
 	return nil
 }
 
@@ -543,9 +546,14 @@ func (e *Enforcer) loadFilteredPolicy(filter interface{}) error {
 
 // LoadFilteredPolicy reloads a filtered policy from file/database.
 func (e *Enforcer) LoadFilteredPolicy(filter interface{}) error {
+	storeVersion := e.readStoreVersion()
 	e.model.ClearPolicy()
 
-	return e.loadFilteredPolicy(filter)
+	if err := e.loadFilteredPolicy(filter); err != nil {
+		return err
+	}
+	atomic.StoreUint64(&e.storeVersion, storeVersion)
+	return nil
 }
 
 // LoadIncrementalFilteredPolicy append a filtered policy from file/database.

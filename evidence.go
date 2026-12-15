@@ -75,6 +75,8 @@ type Evidence struct {
 	Obligations []string
 	// PolicyVersion is the value of GetPolicyVersion when the decision was made.
 	PolicyVersion uint64
+	// StoreVersion is the value of GetStoreVersion when the decision was made.
+	StoreVersion uint64
 	// PolicyHash is the value of GetPolicyHash when the decision was made.
 	PolicyHash string
 	// ModelHash is the value of GetModelHash when the decision was made.
@@ -193,6 +195,7 @@ func (e *Enforcer) newEvidence(rvals []interface{}) *Evidence {
 	policyHash, modelHash := e.getHashes()
 	return &Evidence{
 		PolicyVersion: e.getPolicyVersion(),
+		StoreVersion:  e.GetStoreVersion(),
 		PolicyHash:    policyHash,
 		ModelHash:     modelHash,
 		RequestHash:   hashRequest(rvals),

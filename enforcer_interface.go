@@ -70,6 +70,9 @@ type IEnforcer interface {
 	GetPolicyHash() string
 	GetModelHash() string
 	SetInstanceID(id string)
+	GetStoreVersion() uint64
+	GetLatestStoreVersion() (uint64, error)
+	EnsureStoreVersion(minVersion uint64) error
 
 	/* RBAC API */
 	GetRolesForUser(name string, domain ...string) ([]string, error)

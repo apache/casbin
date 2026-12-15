@@ -148,13 +148,13 @@ func (e *SyncedEnforcer) ClearPolicy() {
 // LoadPolicy reloads the policy from file/database.
 func (e *SyncedEnforcer) LoadPolicy() error {
 	e.m.RLock()
-	newModel, err := e.loadPolicyFromAdapter(e.model)
+	newModel, storeVersion, err := e.loadPolicyFromAdapter(e.model)
 	e.m.RUnlock()
 	if err != nil {
 		return err
 	}
 	e.m.Lock()
-	err = e.applyModifiedModel(newModel)
+	err = e.applyModifiedModel(newModel, storeVersion)
 	e.m.Unlock()
 	if err != nil {
 		return err

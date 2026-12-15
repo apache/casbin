@@ -62,6 +62,8 @@ type LogEntry struct {
 
 	// PolicyVersion is the enforcer's policy version after the event, see Enforcer.GetPolicyVersion.
 	PolicyVersion uint64
+	// StoreVersion is the store version the enforcer loaded, see Enforcer.GetStoreVersion.
+	StoreVersion uint64
 	// PolicyHash is the hash of the policy an enforce decision was made from.
 	PolicyHash string
 	// ModelHash is the hash of the model an enforce decision was made from.

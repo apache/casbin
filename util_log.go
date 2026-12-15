@@ -105,6 +105,7 @@ func (e *Enforcer) onLogAfterEventInSavePolicy(logEntry *log.LogEntry) {
 // and the policy and model hashes when withHashes is true.
 func (e *Enforcer) stampLogEntry(logEntry *log.LogEntry, withHashes bool) {
 	logEntry.PolicyVersion = e.getPolicyVersion()
+	logEntry.StoreVersion = e.GetStoreVersion()
 	logEntry.EngineVersion = getEngineVersion()
 	logEntry.InstanceID = e.GetInstanceID()
 	if withHashes {
@@ -148,6 +149,7 @@ func (e *Enforcer) onLogBeforeEventInEnforce(rvals []interface{}) *log.LogEntry 
 	logEntry := e.createEnforceLogEntry(rvals)
 	evidence := e.newEvidence(rvals)
 	logEntry.PolicyVersion = evidence.PolicyVersion
+	logEntry.StoreVersion = evidence.StoreVersion
 	logEntry.PolicyHash = evidence.PolicyHash
 	logEntry.ModelHash = evidence.ModelHash
 	logEntry.RequestHash = evidence.RequestHash
