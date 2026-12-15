@@ -34,6 +34,9 @@ const (
 	ConstraintTypeSODMax
 	ConstraintTypeRoleMax
 	ConstraintTypeRolePre
+	ConstraintTypeFieldIn
+	ConstraintTypeFieldSubset
+	ConstraintTypeFieldMatch
 )
 
 // Constraint represents a policy constraint.
@@ -44,6 +47,10 @@ type Constraint struct {
 	Role       string
 	MaxCount   int
 	PreReqRole string
+	// Field is the policy token a field constraint applies to, like p_purpose.
+	Field   string
+	Values  []string
+	Pattern *regexp.Regexp
 }
 
 var (
@@ -52,6 +59,9 @@ var (
 	sodMaxPattern  = regexp.MustCompile(`^sodMax\s*\(\s*\[([^\]]+)\]\s*,\s*(\d+)\s*\)$`)
 	roleMaxPattern = regexp.MustCompile(`^roleMax\s*\(\s*"([^"]+)"\s*,\s*(\d+)\s*\)$`)
 	rolePrePattern = regexp.MustCompile(`^rolePre\s*\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\)$`)
+
+	fieldListPattern  = regexp.MustCompile(`^(fieldIn|fieldSubset)\s*\(\s*([A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+)\s*,\s*\[([^\]]*)\]\s*\)$`)
+	fieldMatchPattern = regexp.MustCompile(`^fieldMatch\s*\(\s*([A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+)\s*,\s*"(.*)"\s*\)$`)
 )
 
 // parseRolesArray parses a comma-separated string of quoted role names.
@@ -129,34 +139,145 @@ func parseConstraint(key, value string) (*Constraint, error) {
 		}, nil
 	}
 
+	if matches := fieldListPattern.FindStringSubmatch(value); matches != nil {
+		values, err := parseRolesArray(matches[3])
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", matches[1], err)
+		}
+		constraintType := ConstraintTypeFieldIn
+		if matches[1] == "fieldSubset" {
+			constraintType = ConstraintTypeFieldSubset
+		}
+		return &Constraint{Key: key, Type: constraintType, Field: matches[2], Values: values}, nil
+	}
+
+	if matches := fieldMatchPattern.FindStringSubmatch(value); matches != nil {
+		pattern, err := regexp.Compile("^(?:" + matches[2] + ")$")
+		if err != nil {
+			return nil, fmt.Errorf("fieldMatch: %w", err)
+		}
+		return &Constraint{Key: key, Type: ConstraintTypeFieldMatch, Field: matches[1], Pattern: pattern}, nil
+	}
+
 	return nil, fmt.Errorf("unrecognized constraint format: %s", value)
+}
+
+func (constraint *Constraint) isFieldConstraint() bool {
+	return constraint.Type == ConstraintTypeFieldIn || constraint.Type == ConstraintTypeFieldSubset || constraint.Type == ConstraintTypeFieldMatch
+}
+
+// fieldName returns the field of a field constraint as written in the model, like p.purpose.
+func (constraint *Constraint) fieldName() string {
+	return strings.Replace(constraint.Field, "_", ".", 1)
+}
+
+func (constraint *Constraint) policyType() string {
+	return constraint.Field[:strings.Index(constraint.Field, "_")]
+}
+
+func (model Model) fieldIndex(constraint *Constraint) (int, error) {
+	ast, ok := model["p"][constraint.policyType()]
+	if !ok {
+		return -1, fmt.Errorf("%w: %s: policy type %s is not defined", errors.ErrConstraintParsingError, constraint.Key, constraint.policyType())
+	}
+	for i, token := range ast.Tokens {
+		if token == constraint.Field {
+			return i, nil
+		}
+	}
+	return -1, fmt.Errorf("%w: %s: %s is not a field of %s", errors.ErrConstraintParsingError, constraint.Key, constraint.fieldName(), constraint.policyType())
+}
+
+func (constraint *Constraint) containsValue(value string) bool {
+	for _, allowed := range constraint.Values {
+		if value == allowed {
+			return true
+		}
+	}
+	return false
+}
+
+func (constraint *Constraint) checkValue(value string) bool {
+	if constraint.Type == ConstraintTypeFieldMatch {
+		return constraint.Pattern.MatchString(value)
+	}
+	if constraint.Type == ConstraintTypeFieldIn {
+		return constraint.containsValue(value)
+	}
+	for _, item := range strings.Split(value, ",") {
+		if item = strings.TrimSpace(item); item != "" && !constraint.containsValue(item) {
+			return false
+		}
+	}
+	return true
+}
+
+func (constraint *Constraint) expectedValue() string {
+	if constraint.Type == ConstraintTypeFieldMatch {
+		return fmt.Sprintf("matched by %s", constraint.Pattern.String())
+	}
+	if constraint.Type == ConstraintTypeFieldSubset {
+		return fmt.Sprintf("a comma-separated subset of %v", constraint.Values)
+	}
+	return fmt.Sprintf("one of %v", constraint.Values)
+}
+
+func (model Model) validateFieldConstraint(constraint *Constraint, rules [][]string) error {
+	index, err := model.fieldIndex(constraint)
+	if err != nil {
+		return err
+	}
+	for _, rule := range rules {
+		if index >= len(rule) {
+			continue
+		}
+		if !constraint.checkValue(rule[index]) {
+			return errors.NewConstraintViolationError(constraint.Key,
+				fmt.Sprintf("%s of rule %v is '%s', which is not %s", constraint.fieldName(), rule, rule[index], constraint.expectedValue()))
+		}
+	}
+	return nil
+}
+
+// ValidateRules validates rules that are about to be added to policy type ptype against the field constraints.
+func (model Model) ValidateRules(sec string, ptype string, rules [][]string) error {
+	if sec != "p" || len(model["c"]) == 0 {
+		return nil
+	}
+	for _, assertion := range model["c"] {
+		constraint, err := parseConstraint(assertion.Key, assertion.Value)
+		if err != nil {
+			return fmt.Errorf("%w: %s", errors.ErrConstraintParsingError, err.Error())
+		}
+		if !constraint.isFieldConstraint() || constraint.policyType() != ptype {
+			continue
+		}
+		if err := model.validateFieldConstraint(constraint, rules); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ValidateConstraints validates all constraints against the current policy.
 func (model Model) ValidateConstraints() error {
-	// Check if constraints exist
-	if len(model["c"]) == 0 {
-		return nil // No constraints to validate
-	}
-
-	// Check if RBAC is enabled
-	if len(model["g"]) == 0 {
-		return errors.ErrConstraintRequiresRBAC
-	}
-
-	// Get grouping policy
-	gAssertion := model["g"]["g"]
-	if gAssertion == nil {
-		return errors.ErrConstraintRequiresRBAC
-	}
-
-	// Validate each constraint
 	for _, assertion := range model["c"] {
 		constraint, err := parseConstraint(assertion.Key, assertion.Value)
 		if err != nil {
 			return fmt.Errorf("%w: %s", errors.ErrConstraintParsingError, err.Error())
 		}
 
+		if constraint.isFieldConstraint() {
+			if err := model.validateConstraint(constraint, nil); err != nil {
+				return err
+			}
+			continue
+		}
+
+		gAssertion := model["g"]["g"]
+		if gAssertion == nil {
+			return errors.ErrConstraintRequiresRBAC
+		}
 		if err := model.validateConstraint(constraint, gAssertion.Policy); err != nil {
 			return err
 		}
@@ -176,6 +297,11 @@ func (model Model) validateConstraint(constraint *Constraint, groupingPolicy [][
 		return model.validateRoleMax(constraint, groupingPolicy)
 	case ConstraintTypeRolePre:
 		return model.validateRolePre(constraint, groupingPolicy)
+	case ConstraintTypeFieldIn, ConstraintTypeFieldSubset, ConstraintTypeFieldMatch:
+		if _, err := model.fieldIndex(constraint); err != nil {
+			return err
+		}
+		return model.validateFieldConstraint(constraint, model["p"][constraint.policyType()].Policy)
 	default:
 		return fmt.Errorf("unknown constraint type")
 	}

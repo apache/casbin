@@ -334,3 +334,99 @@ m = g(r.sub, p.sub) && r.obj == p.obj && r.act == p.act
 		t.Fatalf("Expected constraint violation error, got: %v", err)
 	}
 }
+
+const fieldConstraintModelText = `
+[request_definition]
+r = sub, obj, act, purpose
+
+[policy_definition]
+p = sub, obj, act, purpose, fields, approval
+
+[constraint_definition]
+c = fieldIn(p.purpose, ["navigation", "diagnostics"])
+c2 = fieldIn(p.approval, ["true", "false"])
+c3 = fieldSubset(p.fields, ["speed", "battery", "location"])
+c4 = fieldMatch(p.obj, "vehicle/[a-z_]+")
+
+[policy_effect]
+e = some(where (p.eft == allow))
+
+[matchers]
+m = r.sub == p.sub && r.obj == p.obj && r.act == p.act && r.purpose == p.purpose
+`
+
+func TestConstraintFields(t *testing.T) {
+	m, err := model.NewModelFromString(fieldConstraintModelText)
+	if err != nil {
+		t.Fatalf("Failed to create model: %v", err)
+	}
+	e, err := NewEnforcer(m)
+	if err != nil {
+		t.Fatalf("Failed to create enforcer: %v", err)
+	}
+
+	if _, err = e.AddPolicy("alice", "vehicle/trip", "read", "navigation", "speed, location", "false"); err != nil {
+		t.Fatalf("Failed to add a valid policy: %v", err)
+	}
+
+	invalid := map[string][]string{
+		"c":  {"alice", "vehicle/trip", "read", "advertising", "speed", "false"},
+		"c2": {"alice", "vehicle/trip", "read", "navigation", "speed", "False"},
+		"c3": {"alice", "vehicle/trip", "read", "navigation", "speed, contacts", "false"},
+		"c4": {"alice", "vehicle/Trip!", "read", "navigation", "speed", "false"},
+	}
+	for key, rule := range invalid {
+		_, err = e.AddPolicy(rule)
+		var violation *errors.ConstraintViolationError
+		if !asConstraintViolation(err, &violation) || violation.ConstraintName != key {
+			t.Errorf("%v: expected a violation of %s, got %v", rule, key, err)
+		}
+	}
+
+	if _, err = e.UpdatePolicy(
+		[]string{"alice", "vehicle/trip", "read", "navigation", "speed, location", "false"},
+		[]string{"alice", "vehicle/trip", "read", "advertising", "speed, location", "false"},
+	); err == nil {
+		t.Errorf("Expected UpdatePolicy to be rejected")
+	}
+
+	policy, _ := e.GetPolicy()
+	if len(policy) != 1 || policy[0][3] != "navigation" {
+		t.Errorf("Rejected rules should not change the policy: %v", policy)
+	}
+}
+
+func asConstraintViolation(err error, target **errors.ConstraintViolationError) bool {
+	violation, ok := err.(*errors.ConstraintViolationError)
+	if ok {
+		*target = violation
+	}
+	return ok
+}
+
+func TestConstraintFieldParsing(t *testing.T) {
+	invalidModels := []string{
+		strings.Replace(fieldConstraintModelText, "fieldIn(p.purpose", "fieldIn(p.reason", 1),
+		strings.Replace(fieldConstraintModelText, "fieldIn(p.purpose", "fieldIn(p2.purpose", 1),
+		strings.Replace(fieldConstraintModelText, `"vehicle/[a-z_]+"`, `"vehicle/[a-z"`, 1),
+	}
+	for _, text := range invalidModels {
+		if _, err := model.NewModelFromString(text); err == nil {
+			t.Errorf("Expected a parsing error for model:\n%s", text)
+		}
+	}
+
+	withoutRBAC := strings.Replace(fieldConstraintModelText, "[constraint_definition]", "[constraint_definition]\nc5 = sod(\"a\", \"b\")", 1)
+	if _, err := model.NewModelFromString(withoutRBAC); err == nil {
+		t.Errorf("Expected role constraints to require RBAC")
+	}
+
+	m, err := model.NewModelFromString(fieldConstraintModelText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.AddPolicy("p", "p", []string{"alice", "vehicle/trip", "read", "advertising", "speed", "false"})
+	if err = m.ValidateConstraints(); err == nil {
+		t.Errorf("Expected ValidateConstraints to check existing policy rules")
+	}
+}

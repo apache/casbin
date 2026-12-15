@@ -113,6 +113,10 @@ func (tx *Transaction) bufferAdd(sec string, ptype string, rules [][]string) (bo
 	tx.mutex.Lock()
 	defer tx.mutex.Unlock()
 
+	if err := tx.enforcer.model.ValidateRules(sec, ptype, rules); err != nil {
+		return false, err
+	}
+
 	if len(rules) == 0 {
 		if err := tx.checkTransactionStatus(); err != nil {
 			return false, err
@@ -236,6 +240,10 @@ func (tx *Transaction) bufferRemoveFiltered(sec string, ptype string, fieldIndex
 func (tx *Transaction) bufferUpdate(sec string, ptype string, oldRules [][]string, newRules [][]string) (bool, error) {
 	tx.mutex.Lock()
 	defer tx.mutex.Unlock()
+
+	if err := tx.enforcer.model.ValidateRules(sec, ptype, newRules); err != nil {
+		return false, err
+	}
 
 	if len(oldRules) != len(newRules) {
 		return false, fmt.Errorf("the length of oldRules should be equal to the length of newRules, but got the length of oldRules is %d, the length of newRules is %d", len(oldRules), len(newRules))

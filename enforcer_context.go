@@ -416,6 +416,10 @@ func (e *ContextEnforcer) SelfUpdatePoliciesCtx(ctx context.Context, sec string,
 
 // addPolicyWithoutNotifyCtx adds a rule to the current policy with context.
 func (e *ContextEnforcer) addPolicyWithoutNotifyCtx(ctx context.Context, sec string, ptype string, rule []string) (bool, error) {
+	if err := e.model.ValidateRules(sec, ptype, [][]string{rule}); err != nil {
+		return false, err
+	}
+
 	defer e.bumpPolicyVersion()
 
 	if e.dispatcher != nil && e.autoNotifyDispatcher {
@@ -452,6 +456,10 @@ func (e *ContextEnforcer) addPolicyWithoutNotifyCtx(ctx context.Context, sec str
 
 // addPoliciesWithoutNotifyCtx adds rules to the current policy with context.
 func (e *ContextEnforcer) addPoliciesWithoutNotifyCtx(ctx context.Context, sec string, ptype string, rules [][]string, autoRemoveRepeat bool) (bool, error) {
+	if err := e.model.ValidateRules(sec, ptype, rules); err != nil {
+		return false, err
+	}
+
 	defer e.bumpPolicyVersion()
 
 	if e.dispatcher != nil && e.autoNotifyDispatcher {
@@ -595,6 +603,10 @@ func (e *ContextEnforcer) removeFilteredPolicyWithoutNotifyCtx(ctx context.Conte
 
 // updatePolicyWithoutNotifyCtx updates a policy rule in the current policy with context.
 func (e *ContextEnforcer) updatePolicyWithoutNotifyCtx(ctx context.Context, sec string, ptype string, oldRule, newRule []string) (bool, error) {
+	if err := e.model.ValidateRules(sec, ptype, [][]string{newRule}); err != nil {
+		return false, err
+	}
+
 	defer e.bumpPolicyVersion()
 
 	if e.dispatcher != nil && e.autoNotifyDispatcher {
@@ -628,6 +640,10 @@ func (e *ContextEnforcer) updatePolicyWithoutNotifyCtx(ctx context.Context, sec 
 }
 
 func (e *ContextEnforcer) updatePoliciesWithoutNotifyCtx(ctx context.Context, sec string, ptype string, oldRules [][]string, newRules [][]string) (bool, error) {
+	if err := e.model.ValidateRules(sec, ptype, newRules); err != nil {
+		return false, err
+	}
+
 	defer e.bumpPolicyVersion()
 
 	if len(newRules) != len(oldRules) {
@@ -820,6 +836,10 @@ func (e *ContextEnforcer) updateFilteredPoliciesCtx(ctx context.Context, sec str
 }
 
 func (e *ContextEnforcer) updateFilteredPoliciesWithoutNotifyCtx(ctx context.Context, sec string, ptype string, newRules [][]string, fieldIndex int, fieldValues ...string) ([][]string, error) {
+	if err := e.model.ValidateRules(sec, ptype, newRules); err != nil {
+		return nil, err
+	}
+
 	defer e.bumpPolicyVersion()
 
 	var (

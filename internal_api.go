@@ -46,6 +46,10 @@ func (e *Enforcer) validateConstraintsForGroupingPolicy() error {
 
 // addPolicy adds a rule to the current policy.
 func (e *Enforcer) addPolicyWithoutNotify(sec string, ptype string, rule []string) (bool, error) {
+	if err := e.model.ValidateRules(sec, ptype, [][]string{rule}); err != nil {
+		return false, err
+	}
+
 	defer e.bumpPolicyVersion()
 
 	if e.dispatcher != nil && e.autoNotifyDispatcher {
@@ -89,6 +93,10 @@ func (e *Enforcer) addPolicyWithoutNotify(sec string, ptype string, rule []strin
 // If autoRemoveRepeat == true, existing rules are automatically filtered
 // Otherwise, false is returned directly.
 func (e *Enforcer) addPoliciesWithoutNotify(sec string, ptype string, rules [][]string, autoRemoveRepeat bool) (bool, error) {
+	if err := e.model.ValidateRules(sec, ptype, rules); err != nil {
+		return false, err
+	}
+
 	defer e.bumpPolicyVersion()
 
 	if e.dispatcher != nil && e.autoNotifyDispatcher {
@@ -172,6 +180,10 @@ func (e *Enforcer) removePolicyWithoutNotify(sec string, ptype string, rule []st
 }
 
 func (e *Enforcer) updatePolicyWithoutNotify(sec string, ptype string, oldRule []string, newRule []string) (bool, error) {
+	if err := e.model.ValidateRules(sec, ptype, [][]string{newRule}); err != nil {
+		return false, err
+	}
+
 	defer e.bumpPolicyVersion()
 
 	if e.dispatcher != nil && e.autoNotifyDispatcher {
@@ -210,6 +222,10 @@ func (e *Enforcer) updatePolicyWithoutNotify(sec string, ptype string, oldRule [
 }
 
 func (e *Enforcer) updatePoliciesWithoutNotify(sec string, ptype string, oldRules [][]string, newRules [][]string) (bool, error) {
+	if err := e.model.ValidateRules(sec, ptype, newRules); err != nil {
+		return false, err
+	}
+
 	defer e.bumpPolicyVersion()
 
 	if len(newRules) != len(oldRules) {
@@ -332,6 +348,10 @@ func (e *Enforcer) removeFilteredPolicyWithoutNotify(sec string, ptype string, f
 }
 
 func (e *Enforcer) updateFilteredPoliciesWithoutNotify(sec string, ptype string, newRules [][]string, fieldIndex int, fieldValues ...string) ([][]string, error) {
+	if err := e.model.ValidateRules(sec, ptype, newRules); err != nil {
+		return nil, err
+	}
+
 	defer e.bumpPolicyVersion()
 
 	var (
