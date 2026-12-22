@@ -786,17 +786,21 @@ func GenerateGFunction(rm rbac.RoleManager, useCache bool) govaluate.ExpressionF
 		// Like all our other govaluate functions, all args are strings.
 
 		if useCache {
-			// Allocate and generate a cache key from the arguments...
-			total := len(args)
+			// Allocate and generate an unambiguous length-prefixed cache key
+			// so arguments containing NUL bytes or different arities cannot collide.
+			var lengthBuf [20]byte
+			total := 0
 			for _, a := range args {
 				aStr := a.(string)
-				total += len(aStr)
+				total += len(strconv.AppendInt(lengthBuf[:0], int64(len(aStr)), 10)) + 1 + len(aStr)
 			}
 			builder := strings.Builder{}
 			builder.Grow(total)
 			for _, arg := range args {
-				builder.WriteByte(0)
-				builder.WriteString(arg.(string))
+				aStr := arg.(string)
+				builder.Write(strconv.AppendInt(lengthBuf[:0], int64(len(aStr)), 10))
+				builder.WriteByte(':')
+				builder.WriteString(aStr)
 			}
 			key := builder.String()
 
