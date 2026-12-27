@@ -443,6 +443,7 @@ func (cache *LRUCache) Put(key interface{}, value interface{}) {
 
 	n, ok := cache.m[key]
 	if ok {
+		n.value = value
 		cache.remove(n, false)
 	} else {
 		n = &node{key, value, nil, nil}

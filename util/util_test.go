@@ -228,6 +228,13 @@ func testCacheEqual(t *testing.T, c *LRUCache, values []int) {
 	}
 }
 
+func TestLRUCachePutUpdatesExistingKey(t *testing.T) {
+	cache := NewLRUCache(3)
+	testCachePut(t, cache, "key", 1)
+	testCachePut(t, cache, "key", 2)
+	testCacheGet(t, cache, "key", 2, true)
+}
+
 func TestLRUCache(t *testing.T) {
 	cache := NewLRUCache(3)
 	testCachePut(t, cache, "one", 1)
