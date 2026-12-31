@@ -286,3 +286,8 @@ func TestEscapeStringLiterals(t *testing.T) {
 	testEscapeStringLiterals(t, `'hello'`, `'hello'`)
 	testEscapeStringLiterals(t, `"world"`, `"world"`)
 }
+
+func TestReplaceEvalWithMapDollarSign(t *testing.T) {
+	testReplaceEvalWithMap(t, "eval(rule1)", map[string]string{"rule1": `r.sub == "$1"`}, `r.sub == "$1"`)
+	testReplaceEvalWithMap(t, "eval(rule1)", map[string]string{"rule1": `r.sub == "$foo"`}, `r.sub == "$foo"`)
+}
