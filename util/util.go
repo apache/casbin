@@ -311,7 +311,7 @@ func ReplaceEvalWithMap(src string, sets map[string]string) string {
 		if !found {
 			return s
 		}
-		return evalReg.ReplaceAllString(s, value)
+		return value
 	})
 }
 
