@@ -441,16 +441,16 @@ func (cache *LRUCache) Put(key interface{}, value interface{}) {
 		return
 	}
 
-	n, ok := cache.m[key]
-	if ok {
-		cache.remove(n, false)
-	} else {
-		n = &node{key, value, nil, nil}
-		if len(cache.m) >= cache.capacity {
-			cache.remove(cache.tail.prev, false)
-		}
+	if n, ok := cache.m[key]; ok {
+		n.value = value
+		cache.moveToHead(n)
+		return
 	}
-	cache.add(n, false)
+
+	if len(cache.m) >= cache.capacity {
+		cache.remove(cache.tail.prev, false)
+	}
+	cache.add(&node{key, value, nil, nil}, false)
 }
 
 type SyncLRUCache struct {
