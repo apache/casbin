@@ -78,6 +78,10 @@ func (d *DistributedEnforcer) AddPoliciesSelf(shouldPersist func() bool, sec str
 		if err != nil {
 			return affected, err
 		}
+		err = d.BuildIncrementalConditionalRoleLinks(model.PolicyAdd, ptype, affected)
+		if err != nil {
+			return affected, err
+		}
 	}
 
 	return affected, nil
@@ -108,6 +112,10 @@ func (d *DistributedEnforcer) RemovePoliciesSelf(shouldPersist func() bool, sec 
 		if err != nil {
 			return affected, err
 		}
+		err = d.BuildIncrementalConditionalRoleLinks(model.PolicyRemove, ptype, affected)
+		if err != nil {
+			return affected, err
+		}
 	}
 
 	return affected, err
@@ -135,6 +143,10 @@ func (d *DistributedEnforcer) RemoveFilteredPolicySelf(shouldPersist func() bool
 
 	if sec == "g" {
 		err := d.BuildIncrementalRoleLinks(model.PolicyRemove, ptype, affected)
+		if err != nil {
+			return affected, err
+		}
+		err = d.BuildIncrementalConditionalRoleLinks(model.PolicyRemove, ptype, affected)
 		if err != nil {
 			return affected, err
 		}
@@ -192,6 +204,10 @@ func (d *DistributedEnforcer) UpdatePolicySelf(shouldPersist func() bool, sec st
 		if err != nil {
 			return ruleUpdated, err
 		}
+		err = d.updateConditionalRoleLinks(ptype, [][]string{oldRule}, [][]string{newRule})
+		if err != nil {
+			return ruleUpdated, err
+		}
 	}
 
 	return ruleUpdated, nil
@@ -221,6 +237,10 @@ func (d *DistributedEnforcer) UpdatePoliciesSelf(shouldPersist func() bool, sec 
 			return ruleUpdated, err
 		}
 		err = d.BuildIncrementalRoleLinks(model.PolicyAdd, ptype, newRules) // add the new rule
+		if err != nil {
+			return ruleUpdated, err
+		}
+		err = d.updateConditionalRoleLinks(ptype, oldRules, newRules)
 		if err != nil {
 			return ruleUpdated, err
 		}
@@ -265,6 +285,10 @@ func (d *DistributedEnforcer) UpdateFilteredPoliciesSelf(shouldPersist func() bo
 			return ruleChanged, err
 		}
 		err = d.BuildIncrementalRoleLinks(model.PolicyAdd, ptype, newRules) // add the new rule
+		if err != nil {
+			return ruleChanged, err
+		}
+		err = d.updateConditionalRoleLinks(ptype, oldRules, newRules)
 		if err != nil {
 			return ruleChanged, err
 		}

@@ -456,6 +456,10 @@ func (e *ContextEnforcer) addPolicyWithoutNotifyCtx(ctx context.Context, sec str
 		if err != nil {
 			return true, err
 		}
+		err = e.BuildIncrementalConditionalRoleLinks(model.PolicyAdd, ptype, [][]string{rule})
+		if err != nil {
+			return true, err
+		}
 	}
 
 	return true, nil
@@ -534,6 +538,10 @@ func (e *ContextEnforcer) removePolicyWithoutNotifyCtx(ctx context.Context, sec 
 		if err != nil {
 			return ruleRemoved, err
 		}
+		err = e.BuildIncrementalConditionalRoleLinks(model.PolicyRemove, ptype, [][]string{rule})
+		if err != nil {
+			return ruleRemoved, err
+		}
 	}
 
 	return ruleRemoved, nil
@@ -569,6 +577,10 @@ func (e *ContextEnforcer) removePoliciesWithoutNotifyCtx(ctx context.Context, se
 		if err != nil {
 			return rulesRemoved, err
 		}
+		err = e.BuildIncrementalConditionalRoleLinks(model.PolicyRemove, ptype, rules)
+		if err != nil {
+			return rulesRemoved, err
+		}
 	}
 	return rulesRemoved, nil
 }
@@ -600,6 +612,10 @@ func (e *ContextEnforcer) removeFilteredPolicyWithoutNotifyCtx(ctx context.Conte
 
 	if sec == "g" {
 		err := e.BuildIncrementalRoleLinks(model.PolicyRemove, ptype, effects)
+		if err != nil {
+			return ruleRemoved, err
+		}
+		err = e.BuildIncrementalConditionalRoleLinks(model.PolicyRemove, ptype, effects)
 		if err != nil {
 			return ruleRemoved, err
 		}
@@ -638,6 +654,10 @@ func (e *ContextEnforcer) updatePolicyWithoutNotifyCtx(ctx context.Context, sec 
 			return ruleUpdated, err
 		}
 		err = e.BuildIncrementalRoleLinks(model.PolicyAdd, ptype, [][]string{newRule}) // add the new rule
+		if err != nil {
+			return ruleUpdated, err
+		}
+		err = e.updateConditionalRoleLinks(ptype, [][]string{oldRule}, [][]string{newRule})
 		if err != nil {
 			return ruleUpdated, err
 		}
@@ -680,6 +700,10 @@ func (e *ContextEnforcer) updatePoliciesWithoutNotifyCtx(ctx context.Context, se
 			return ruleUpdated, err
 		}
 		err = e.BuildIncrementalRoleLinks(model.PolicyAdd, ptype, newRules) // add the new rules
+		if err != nil {
+			return ruleUpdated, err
+		}
+		err = e.updateConditionalRoleLinks(ptype, oldRules, newRules)
 		if err != nil {
 			return ruleUpdated, err
 		}
@@ -895,6 +919,10 @@ func (e *ContextEnforcer) updateFilteredPoliciesWithoutNotifyCtx(ctx context.Con
 			return oldRules, err
 		}
 		err = e.BuildIncrementalRoleLinks(model.PolicyAdd, ptype, newRules) // add the new rules
+		if err != nil {
+			return oldRules, err
+		}
+		err = e.updateConditionalRoleLinks(ptype, oldRules, newRules)
 		if err != nil {
 			return oldRules, err
 		}
