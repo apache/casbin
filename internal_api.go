@@ -80,6 +80,11 @@ func (e *Enforcer) addPolicyWithoutNotify(sec string, ptype string, rule []strin
 			return true, err
 		}
 
+		err = e.BuildIncrementalConditionalRoleLinks(model.PolicyAdd, ptype, [][]string{rule})
+		if err != nil {
+			return true, err
+		}
+
 		// Validate constraints after adding grouping policy
 		if err := e.validateConstraintsForGroupingPolicy(); err != nil {
 			return false, err
@@ -170,6 +175,11 @@ func (e *Enforcer) removePolicyWithoutNotify(sec string, ptype string, rule []st
 			return ruleRemoved, err
 		}
 
+		err = e.BuildIncrementalConditionalRoleLinks(model.PolicyRemove, ptype, [][]string{rule})
+		if err != nil {
+			return ruleRemoved, err
+		}
+
 		// Validate constraints after removing grouping policy
 		if err := e.validateConstraintsForGroupingPolicy(); err != nil {
 			return false, err
@@ -177,6 +187,14 @@ func (e *Enforcer) removePolicyWithoutNotify(sec string, ptype string, rule []st
 	}
 
 	return ruleRemoved, nil
+}
+
+// updateConditionalRoleLinks replaces the conditional role links of oldRules with those of newRules.
+func (e *Enforcer) updateConditionalRoleLinks(ptype string, oldRules [][]string, newRules [][]string) error {
+	if err := e.BuildIncrementalConditionalRoleLinks(model.PolicyRemove, ptype, oldRules); err != nil {
+		return err
+	}
+	return e.BuildIncrementalConditionalRoleLinks(model.PolicyAdd, ptype, newRules)
 }
 
 func (e *Enforcer) updatePolicyWithoutNotify(sec string, ptype string, oldRule []string, newRule []string) (bool, error) {
@@ -208,6 +226,10 @@ func (e *Enforcer) updatePolicyWithoutNotify(sec string, ptype string, oldRule [
 			return ruleUpdated, err
 		}
 		err = e.BuildIncrementalRoleLinks(model.PolicyAdd, ptype, [][]string{newRule}) // add the new rule
+		if err != nil {
+			return ruleUpdated, err
+		}
+		err = e.updateConditionalRoleLinks(ptype, [][]string{oldRule}, [][]string{newRule})
 		if err != nil {
 			return ruleUpdated, err
 		}
@@ -258,6 +280,10 @@ func (e *Enforcer) updatePoliciesWithoutNotify(sec string, ptype string, oldRule
 		if err != nil {
 			return ruleUpdated, err
 		}
+		err = e.updateConditionalRoleLinks(ptype, oldRules, newRules)
+		if err != nil {
+			return ruleUpdated, err
+		}
 
 		// Validate constraints after updating grouping policies
 		if err := e.validateConstraintsForGroupingPolicy(); err != nil {
@@ -299,6 +325,11 @@ func (e *Enforcer) removePoliciesWithoutNotify(sec string, ptype string, rules [
 			return rulesRemoved, err
 		}
 
+		err = e.BuildIncrementalConditionalRoleLinks(model.PolicyRemove, ptype, rules)
+		if err != nil {
+			return rulesRemoved, err
+		}
+
 		// Validate constraints after removing grouping policies
 		if err := e.validateConstraintsForGroupingPolicy(); err != nil {
 			return false, err
@@ -334,6 +365,11 @@ func (e *Enforcer) removeFilteredPolicyWithoutNotify(sec string, ptype string, f
 
 	if sec == "g" {
 		err := e.BuildIncrementalRoleLinks(model.PolicyRemove, ptype, effects)
+		if err != nil {
+			return ruleRemoved, err
+		}
+
+		err = e.BuildIncrementalConditionalRoleLinks(model.PolicyRemove, ptype, effects)
 		if err != nil {
 			return ruleRemoved, err
 		}
@@ -400,6 +436,10 @@ func (e *Enforcer) updateFilteredPoliciesWithoutNotify(sec string, ptype string,
 			return oldRules, err
 		}
 		err = e.BuildIncrementalRoleLinks(model.PolicyAdd, ptype, newRules) // add the new rules
+		if err != nil {
+			return oldRules, err
+		}
+		err = e.updateConditionalRoleLinks(ptype, oldRules, newRules)
 		if err != nil {
 			return oldRules, err
 		}

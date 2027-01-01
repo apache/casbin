@@ -18,6 +18,7 @@
 package casbin
 
 import (
+	"context"
 	"testing"
 
 	"github.com/casbin/casbin/v3/model"
@@ -813,6 +814,33 @@ func TestTemporalRolesModelWithDomainTransitive(t *testing.T) {
 	testDomainEnforce(t, e, "alice", "domainx", "data_solo", "read", false)
 	// two-hop chain whose 2nd link is expired -> must be denied as well
 	testDomainEnforce(t, e, "alice", "domainx", "data_top", "read", false)
+}
+
+func TestTemporalRolesModelWithDomainUpdate(t *testing.T) {
+	m := "examples/rbac_with_domain_temporal_roles_model.conf"
+	p := "examples/rbac_with_domain_temporal_roles_policy.csv"
+	rule := []string{"alice", "data4_admin", "domain4", "_", "_"}
+
+	e, _ := NewEnforcer(m, p)
+	testDomainEnforce(t, e, "alice", "domain4", "data4", "read", true)
+	_, _ = e.RemoveGroupingPolicy(rule)
+	testDomainEnforce(t, e, "alice", "domain4", "data4", "read", false)
+	_, _ = e.AddGroupingPolicy(rule)
+	testDomainEnforce(t, e, "alice", "domain4", "data4", "read", true)
+	_, _ = e.UpdateGroupingPolicy(rule, []string{"bob", "data4_admin", "domain4", "_", "_"})
+	testDomainEnforce(t, e, "alice", "domain4", "data4", "read", false)
+	testDomainEnforce(t, e, "bob", "domain4", "data4", "read", true)
+	_, _ = e.RemoveFilteredGroupingPolicy(0, "bob")
+	testDomainEnforce(t, e, "bob", "domain4", "data4", "read", false)
+
+	c, _ := NewContextEnforcer(m, p)
+	ce := c.(*ContextEnforcer)
+	_, _ = ce.RemoveGroupingPolicyCtx(context.Background(), rule)
+	testDomainEnforce(t, ce.Enforcer, "alice", "domain4", "data4", "read", false)
+
+	d, _ := NewDistributedEnforcer(m, p)
+	_, _ = d.RemovePoliciesSelf(nil, "g", "g", [][]string{rule})
+	testDomainEnforce(t, d.Enforcer, "alice", "domain4", "data4", "read", false)
 }
 
 func TestReBACModel(t *testing.T) {
