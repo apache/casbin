@@ -317,6 +317,7 @@ func (e *Enforcer) SetNamedRoleManager(ptype string, rm rbac.RoleManager) {
 // SetEffector sets the current effector.
 func (e *Enforcer) SetEffector(eft effector.Effector) {
 	e.eft = eft
+	e.bumpPolicyVersion()
 }
 
 // SetLogger sets the logger for the enforcer.
@@ -683,6 +684,7 @@ func (e *Enforcer) EnableAutoBuildRoleLinks(autoBuildRoleLinks bool) {
 // EnableAcceptJsonRequest controls whether to accept json as a request parameter.
 func (e *Enforcer) EnableAcceptJsonRequest(acceptJsonRequest bool) {
 	e.acceptJsonRequest = acceptJsonRequest
+	e.bumpPolicyVersion()
 }
 
 // EnableGFunctionCache controls whether to cache g() function results.
@@ -1163,6 +1165,7 @@ func (e *Enforcer) BatchEnforceWithMatcher(matcher string, requests [][]interfac
 func (e *Enforcer) AddNamedMatchingFunc(ptype, name string, fn rbac.MatchingFunc) bool {
 	if rm, ok := e.rmMap[ptype]; ok {
 		rm.AddMatchingFunc(name, fn)
+		e.invalidateMatcherMap()
 		return true
 	}
 	return false
@@ -1172,10 +1175,12 @@ func (e *Enforcer) AddNamedMatchingFunc(ptype, name string, fn rbac.MatchingFunc
 func (e *Enforcer) AddNamedDomainMatchingFunc(ptype, name string, fn rbac.MatchingFunc) bool {
 	if rm, ok := e.rmMap[ptype]; ok {
 		rm.AddDomainMatchingFunc(name, fn)
+		e.invalidateMatcherMap()
 		return true
 	}
 	if condRm, ok := e.condRmMap[ptype]; ok {
 		condRm.AddDomainMatchingFunc(name, fn)
+		e.invalidateMatcherMap()
 		return true
 	}
 	return false
@@ -1186,6 +1191,7 @@ func (e *Enforcer) AddNamedDomainMatchingFunc(ptype, name string, fn rbac.Matchi
 func (e *Enforcer) AddNamedLinkConditionFunc(ptype, user, role string, fn rbac.LinkConditionFunc) bool {
 	if rm, ok := e.condRmMap[ptype]; ok {
 		rm.AddLinkConditionFunc(user, role, fn)
+		e.invalidateMatcherMap()
 		return true
 	}
 	return false
@@ -1196,6 +1202,7 @@ func (e *Enforcer) AddNamedLinkConditionFunc(ptype, user, role string, fn rbac.L
 func (e *Enforcer) AddNamedDomainLinkConditionFunc(ptype, user, role string, domain string, fn rbac.LinkConditionFunc) bool {
 	if rm, ok := e.condRmMap[ptype]; ok {
 		rm.AddDomainLinkConditionFunc(user, role, domain, fn)
+		e.invalidateMatcherMap()
 		return true
 	}
 	return false
@@ -1205,6 +1212,7 @@ func (e *Enforcer) AddNamedDomainLinkConditionFunc(ptype, user, role string, dom
 func (e *Enforcer) SetNamedLinkConditionFuncParams(ptype, user, role string, params ...string) bool {
 	if rm, ok := e.condRmMap[ptype]; ok {
 		rm.SetLinkConditionFuncParams(user, role, params...)
+		e.invalidateMatcherMap()
 		return true
 	}
 	return false
@@ -1215,6 +1223,7 @@ func (e *Enforcer) SetNamedLinkConditionFuncParams(ptype, user, role string, par
 func (e *Enforcer) SetNamedDomainLinkConditionFuncParams(ptype, user, role, domain string, params ...string) bool {
 	if rm, ok := e.condRmMap[ptype]; ok {
 		rm.SetDomainLinkConditionFuncParams(user, role, domain, params...)
+		e.invalidateMatcherMap()
 		return true
 	}
 	return false
